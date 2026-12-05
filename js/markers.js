@@ -70,7 +70,7 @@ function teachingMarkers() {
 	}
 
 	// Touch screens can't come near first, so the markers light up for a
-	// while once the loading screen and motion question are gone, and for a
+	// while once nothing covers the scene (see sceneCovered), and for a
 	// moment after each tap, then dim again.
 	if (matchMedia("(hover: none)").matches) {
 		const root = document.documentElement;
@@ -83,15 +83,7 @@ function teachingMarkers() {
 				seconds * 1000,
 			);
 		};
-		(function whenUncovered() {
-			if (
-				document.querySelector(
-					"#loading:not(.is-done), #motion-prompt:not([hidden])",
-				)
-			)
-				setTimeout(whenUncovered, 250);
-			else lightUp(5);
-		})();
+		whenUncovered(() => lightUp(5));
 		// Not for a tap that opens, or lands in, a big popup: the settings,
 		// the list of events (an open caption's tap) or a card. A marker's
 		// own tap still does. (touchstart: iOS doesn't always report a tap on

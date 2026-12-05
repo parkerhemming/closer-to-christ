@@ -70,13 +70,15 @@ function soundscape() {
 	function hideHint() {
 		hint.classList.remove("is-shown");
 	}
-	setTimeout(() => {
-		if (sceneSettings.sound || document.hidden) return;
-		hint.hidden = false;
-		hint.offsetWidth; // laid out first, so it fades in
-		hint.classList.add("is-shown");
-		setTimeout(hideHint, 3500);
-	}, 7500);
+	whenUncovered(() =>
+		setTimeout(() => {
+			if (sceneSettings.sound || document.hidden) return;
+			hint.hidden = false;
+			hint.offsetWidth; // laid out first, so it fades in
+			hint.classList.add("is-shown");
+			setTimeout(hideHint, 3500);
+		}, 7500),
+	);
 
 	// Small helpers for building the sound.
 	function glide(param, value, seconds = 0.5) {

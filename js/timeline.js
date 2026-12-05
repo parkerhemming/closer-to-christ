@@ -189,18 +189,8 @@ function timelineClock() {
 		);
 	}
 	// The caption fades between events: "9:00 AM • Crucified at the third
-	// hour", then what happened.
-	// The loading screen and, on phones, the question about motion cover the
-	// scene at first: the clock, and the first caption's open seconds, wait
-	// until they've gone.
-	const coverUp = () =>
-		document.querySelector(
-			"#loading:not(.is-done), #motion-prompt:not([hidden])",
-		);
-	function whenUncovered(then) {
-		if (coverUp()) setTimeout(() => whenUncovered(then), 250);
-		else setTimeout(then, 400);
-	}
+	// hour", then what happened. While something covers the scene (see
+	// sceneCovered), the clock and the first caption's open seconds wait.
 	const phone = window.matchMedia("(max-width: 600px)");
 
 	let captioned = null;
@@ -216,7 +206,7 @@ function timelineClock() {
 			() => {
 				// On a phone the caption stays folded while something covers
 				// the scene, and opens once it's gone.
-				const covered = phone.matches && coverUp();
+				const covered = phone.matches && sceneCovered();
 				resizeSmoothly(() => {
 					const time = element("span", "caption-time", "");
 					time.append(...timeParts(event.hour), " • ");
@@ -285,7 +275,7 @@ function timelineClock() {
 	// first caption's seconds start once the loading screen goes.
 	function foldLater(seconds) {
 		clearTimeout(foldTimer);
-		if (coverUp()) {
+		if (sceneCovered()) {
 			foldTimer = setTimeout(() => foldLater(seconds), 250);
 			return;
 		}
@@ -364,7 +354,7 @@ function timelineClock() {
 	// The speed button beside it steps through these multiples of clockSpeed;
 	// the choice is saved with the other settings.
 	const speedButton = document.querySelector(".clock-speed");
-	const speeds = [1, 1.5, 2, 5, 10];
+	const speeds = [1, 2, 5, 10];
 	if (!speeds.includes(sceneSettings.clockSpeedMultiplier))
 		sceneSettings.clockSpeedMultiplier = 5;
 	function showSpeed() {
@@ -400,7 +390,7 @@ function timelineClock() {
 		lastFrame = now;
 		// Not until the scene is on screen (after loading and the motion
 		// question), and not during or just after a jump in time.
-		if (!playing || heading !== null || coverUp() || now < settledAt) {
+		if (!playing || heading !== null || sceneCovered() || now < settledAt) {
 			rate = 0;
 			return;
 		}

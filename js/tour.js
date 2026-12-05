@@ -1,0 +1,302 @@
+// A short tutorial before the day begins: a spotlight moves from control to
+// control with a line about each, and one step spreads the scene's own layers
+// apart in depth, each by its parallax distance, while the parallax keeps
+// moving them. Shown on a first visit (the settings panel can show
+// it again), once the loading screen and the motion question are gone. The
+// clock waits for it (see sceneCovered).
+function sceneTour() {
+	const tour = document.getElementById("tour");
+	const spotlight = tour.querySelector(".tour-spotlight");
+	const card = tour.querySelector(".tour-card");
+	const title = tour.querySelector(".tour-title");
+	const text = tour.querySelector(".tour-text");
+	const eyebrow = tour.querySelector(".tour-eyebrow");
+	const next = tour.querySelector(".tour-next");
+	const root = document.documentElement;
+	const touch = matchMedia("(hover: none)").matches;
+	const phone = matchMedia("(max-width: 600px)");
+	const tap = touch ? "tap" : "click";
+
+	const lookAround = !sceneSettings.parallax
+		? ""
+		: touch
+			? " Tilt your phone to look around: the nearer a layer, the more it moves."
+			: " Move your mouse to look around: the nearer a layer, the more it moves.";
+	const marker = () =>
+		document.querySelector('.marker[aria-label="The Crown of Thorns"]') ??
+		document.querySelector(".marker");
+	const steps = [
+		{
+			welcome: true,
+			title: "Welcome",
+			text: "Take a quick look at how the scene works before the day begins. It’s five short steps.",
+			next: "Start the tour",
+		},
+		{
+			targets: [".clock-bar", ".clock-time"],
+			title: "The day of the Crucifixion",
+			text: `Follow the day hour by hour, from Christ’s trial at 6:00 AM to His death at 3:00 PM. Time moves on its own: pause it, or ${tap} the speed to go faster.`,
+		},
+		{
+			targets: [".caption"],
+			title: "What’s happening",
+			text: `Each event appears here with its scriptures. Step through with the arrows, or ${tap} the caption to see every event.`,
+		},
+		{
+			targets: [marker],
+			round: true,
+			title: "Places to learn",
+			text: `${touch ? "Tap" : "Click"} a gold circle to read what that part of the scene teaches.`,
+		},
+		{
+			layers: true,
+			title: "Look around",
+			text: `The scene is built from layers, each at its own distance.${lookAround}`,
+		},
+		{
+			targets: [".sound-toggle", "#settings-button"],
+			title: "Sound and settings",
+			text: "Turn on the sound, or open Settings to change the time, the weather and more.",
+		},
+	];
+	const numbered = steps.filter((step) => !step.welcome);
+
+	let current = -1;
+	let following = 0;
+
+	// The spotlight's box around the step's controls (with a little room), or
+	// null for the layers step.
+	function spotlightBox(step) {
+		const elements = (step.targets ?? [])
+			.map((target) =>
+				typeof target === "string"
+					? document.querySelector(target)
+					: target(),
+			)
+			.filter(Boolean);
+		if (!elements.length) return null;
+		const boxes = elements.map((element) =>
+			element.getBoundingClientRect(),
+		);
+		let left = Math.min(...boxes.map((box) => box.left));
+		let top = Math.min(...boxes.map((box) => box.top));
+		let right = Math.max(...boxes.map((box) => box.right));
+		let bottom = Math.max(...boxes.map((box) => box.bottom));
+		const room = 8;
+		if (step.round) {
+			const x = (left + right) / 2;
+			const y = (top + bottom) / 2;
+			const radius = Math.max(right - left, bottom - top) / 2 + room;
+			return {
+				left: x - radius,
+				top: y - radius,
+				right: x + radius,
+				bottom: y + radius,
+			};
+		}
+		return {
+			left: left - room,
+			top: top - room,
+			right: right + room,
+			bottom: bottom + room,
+		};
+	}
+
+	function placeSpotlight() {
+		const step = steps[current];
+		const box = spotlightBox(step);
+		// The welcome: no opening yet, so it opens out of the middle onto the clock.
+		if (step.welcome)
+			setStyleProperties(spotlight, {
+				left: `${innerWidth / 2}px`,
+				top: `${innerHeight / 2}px`,
+				width: "0px",
+				height: "0px",
+				"border-radius": "50%",
+			});
+		else if (box)
+			setStyleProperties(spotlight, {
+				left: `${box.left}px`,
+				top: `${box.top}px`,
+				width: `${box.right - box.left}px`,
+				height: `${box.bottom - box.top}px`,
+				"border-radius": step.round ? "50%" : "18px",
+			});
+		return box;
+	}
+
+	// Beside the spotlight, on whichever side has more room (the welcome: in
+	// the middle; the layers step: along the bottom), kept on the screen.
+	function placeCard(box) {
+		const edge = parseFloat(
+			getComputedStyle(root).getPropertyValue("--edge-gap"),
+		);
+		const gap = 14;
+		const width = card.offsetWidth;
+		const height = card.offsetHeight;
+		let x = (innerWidth - width) / 2;
+		let y = steps[current].welcome
+			? (innerHeight - height) / 2
+			: innerHeight - height - edge;
+		if (box) {
+			x = (box.left + box.right) / 2 - width / 2;
+			y =
+				(box.top + box.bottom) / 2 < innerHeight / 2
+					? box.bottom + gap
+					: box.top - gap - height;
+		}
+		card.style.left = `${clamp(x, edge, innerWidth - edge - width)}px`;
+		card.style.top = `${clamp(y, edge, innerHeight - edge - height)}px`;
+	}
+
+	function place() {
+		placeCard(placeSpotlight());
+	}
+
+	// The layers step: each layer is pushed back by its parallax depth (on a
+	// log scale, so the far ones don't bunch up) and the stack is turned, all
+	// around the middle of the screen. The parallax still moves them.
+	let swing;
+	const layers = () =>
+		[...document.querySelectorAll("[data-z_index]")].filter(
+			(layer) => !layer.parentElement.closest("[data-z_index]"),
+		);
+	function spreadLayers(on) {
+		clearInterval(swing);
+		if (on) {
+			for (const layer of layers()) {
+				// The layer keeps its own transform (centring, overscan), moved
+				// from its own origin to the screen's middle, which all the
+				// layers turn around.
+				const style = getComputedStyle(layer);
+				// On a phone, a layer wider than the screen (most of the land
+				// runs off its sides) is shrunk to its width around its own
+				// middle, so the planes stack evenly.
+				const box = layer.getBoundingClientRect();
+				const fit = phone.matches
+					? Math.min(1, innerWidth / box.width)
+					: 1;
+				const [ownX, ownY] = style.transformOrigin
+					.split(" ")
+					.map(parseFloat);
+				const middleX = innerWidth / 2 - layer.offsetLeft;
+				const middleY = innerHeight / 2 - layer.offsetTop;
+				const dx = ownX - middleX;
+				const dy = ownY - middleY;
+				setStyleProperties(layer, {
+					"--tour-depth":
+						Math.log(Number(layer.dataset.z_index)) / Math.log(16) -
+						0.5,
+					"--tour-origin": `${middleX}px ${middleY}px`,
+					"--tour-fit": fit,
+					"--tour-fit-x": `${box.left + box.width / 2 - innerWidth / 2}px`,
+					"--tour-fit-y": `${box.top + box.height / 2 - innerHeight / 2}px`,
+					"--tour-own":
+						style.transform === "none"
+							? "translate(0)"
+							: `translate(${dx}px, ${dy}px) ${style.transform} translate(${-dx}px, ${-dy}px)`,
+				});
+				layer.dataset.tourLayer = "";
+			}
+			// Next frame, so the layers start from where they are.
+			requestAnimationFrame(() => {
+				root.dataset.tourLayers = "1";
+				swing = setInterval(() => {
+					root.dataset.tourSwing = "";
+					root.dataset.tourLayers =
+						root.dataset.tourLayers === "1" ? "2" : "1";
+				}, 3200);
+			});
+		} else if ("tourLayers" in root.dataset) {
+			delete root.dataset.tourLayers;
+			delete root.dataset.tourSwing;
+			setTimeout(() => {
+				if ("tourLayers" in root.dataset) return; // spread again meanwhile
+				for (const layer of layers()) {
+					delete layer.dataset.tourLayer;
+					layer.style.removeProperty("--tour-depth");
+					layer.style.removeProperty("--tour-origin");
+					for (const name of ["own", "fit", "fit-x", "fit-y"])
+						layer.style.removeProperty(`--tour-${name}`);
+				}
+			}, 1500);
+		}
+	}
+
+	function show(index) {
+		current = index;
+		const step = steps[index];
+		title.textContent = step.title;
+		text.textContent = step.text;
+		eyebrow.textContent = step.welcome
+			? "Tutorial"
+			: `Tutorial · ${numbered.indexOf(step) + 1} of ${numbered.length}`;
+		next.textContent =
+			step.next ?? (index === steps.length - 1 ? "Begin" : "Next");
+		tour.classList.toggle("is-welcome", Boolean(step.welcome));
+		tour.classList.toggle("is-layers", Boolean(step.layers));
+		spreadLayers(step.layers && !reducedMotion);
+		place();
+		card.focus({ preventScroll: true });
+		// The marker moves with the parallax; the spotlight follows it.
+		cancelAnimationFrame(following);
+		if (step.round)
+			following = requestAnimationFrame(function follow() {
+				placeSpotlight();
+				following = requestAnimationFrame(follow);
+			});
+	}
+
+	// Up at once, so the clock waits, but begun only once the loading screen
+	// and the motion question have gone.
+	function start() {
+		tour.hidden = false;
+		(function whenClear() {
+			if (
+				document.querySelector(
+					"#loading:not(.is-done), #motion-prompt:not([hidden])",
+				)
+			)
+				return setTimeout(whenClear, 250);
+			tour.classList.add("is-shown");
+			show(0);
+		})();
+	}
+
+	function finish() {
+		try {
+			localStorage.setItem("tourSeen", "yes");
+		} catch {}
+		cancelAnimationFrame(following);
+		spreadLayers(false);
+		tour.classList.remove("is-shown");
+		setTimeout(() => {
+			if (!tour.classList.contains("is-shown")) tour.hidden = true;
+		}, 400);
+	}
+
+	next.addEventListener("click", () =>
+		current < steps.length - 1 ? show(current + 1) : finish(),
+	);
+	tour.querySelector(".tour-skip").addEventListener("click", finish);
+	document.addEventListener("keydown", (event) => {
+		if (tour.hidden) return;
+		if (event.key === "Escape") finish();
+		if (event.key === "ArrowRight") next.click();
+	});
+	window.addEventListener("resize", () => !tour.hidden && place(), {
+		passive: true,
+	});
+
+	// Settings can show it again.
+	document.querySelector(".tour-replay").addEventListener("click", () => {
+		document.getElementById("settings-button").click(); // closes the panel
+		start();
+	});
+
+	let seen = false;
+	try {
+		seen = localStorage.getItem("tourSeen") === "yes";
+	} catch {}
+	if (!seen) start();
+}

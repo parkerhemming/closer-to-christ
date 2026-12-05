@@ -1040,6 +1040,214 @@ body {
 	z-index: 100;
 }
 
+/* The tutorial (js/tour.js): the scene dimmed except a gold-rimmed
+   spotlight on one control, and a card beside it. Over the controls, under
+   the loading screen and the motion question. */
+.tour {
+	position: fixed;
+	inset: 0;
+	z-index: 95;
+	opacity: 0;
+	transition: opacity 400ms ease;
+}
+
+.tour.is-shown {
+	opacity: 1;
+}
+
+.tour[hidden] {
+	display: none;
+}
+
+.tour-spotlight {
+	position: fixed;
+	border-radius: 18px;
+	/* The dimming is its shadow, spread over the whole screen. */
+	box-shadow:
+		0 0 0 2px rgba(231, 180, 119, 0.85),
+		0 0 0 200vmax rgba(4, 11, 16, 0.62);
+	pointer-events: none;
+	transition:
+		left 450ms cubic-bezier(0.3, 0.7, 0.2, 1),
+		top 450ms cubic-bezier(0.3, 0.7, 0.2, 1),
+		width 450ms cubic-bezier(0.3, 0.7, 0.2, 1),
+		height 450ms cubic-bezier(0.3, 0.7, 0.2, 1),
+		border-radius 450ms ease,
+		opacity 400ms ease;
+}
+
+/* The welcome: the scene dimmed, with no opening or rim yet. */
+.tour.is-welcome .tour-spotlight {
+	box-shadow: 0 0 0 200vmax rgba(4, 11, 16, 0.62);
+}
+
+/* The layers step shows the whole scene. */
+.tour.is-layers .tour-spotlight {
+	opacity: 0;
+}
+
+/* Like the scripture cards. */
+.tour-card {
+	position: fixed;
+	outline: none; /* focused for screen readers, not to show */
+	box-sizing: border-box;
+	width: min(360px, calc(100vw - 2 * var(--edge-gap)));
+	padding: 18px 20px 16px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 10px;
+	background: #0a1218;
+	box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
+	color: white;
+	transition:
+		left 450ms cubic-bezier(0.3, 0.7, 0.2, 1),
+		top 450ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+.tour-eyebrow {
+	margin-bottom: 10px;
+	color: #e7b477;
+	font:
+		700 var(--text-eyebrow)/1.2 system-ui,
+		sans-serif;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+}
+
+.tour-title {
+	margin-bottom: 8px;
+	font:
+		500 calc(var(--text-title) * 0.72) / 1.2 Georgia,
+		"Times New Roman",
+		serif;
+}
+
+.tour-text {
+	margin-bottom: 16px;
+	color: rgba(235, 240, 239, 0.85);
+	font:
+		500 var(--text-body)/1.5 system-ui,
+		sans-serif;
+}
+
+.tour-actions {
+	display: flex;
+	overflow: visible; /* for the buttons' focus rings */
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.tour-skip,
+.tour-next {
+	font:
+		600 var(--text-body)/1 system-ui,
+		sans-serif;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+.tour-skip {
+	padding: 9px 0;
+	border: 0;
+	background: none;
+	color: rgba(235, 240, 239, 0.65);
+
+	&:hover,
+	&:focus-visible {
+		color: white;
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+}
+
+.tour-next {
+	padding: 9px 20px;
+	border: 0;
+	border-radius: 999px;
+	background: #e7b477;
+	color: #0a1218;
+
+	&:hover {
+		background: #f0c58e;
+	}
+
+	&:focus-visible {
+		outline: 2px solid white;
+		outline-offset: 2px;
+	}
+}
+
+/* The layers step: each layer is pushed back by its depth (--tour-depth,
+   set by js/tour.js) and the stack turns slowly, around the middle of the
+   screen (--tour-origin). The parallax's own movement still applies. */
+/* At rest the same steps as when spread, with no effect (the perspective
+   does nothing while every layer is flat), so the browser eases each value
+   on its own. */
+[data-tour-layer] {
+	transform-origin: var(--tour-origin);
+	transform: translateY(0) perspective(1600px) scale(1) rotateX(0) rotateY(0)
+		translateZ(0) translate(var(--tour-fit-x), var(--tour-fit-y)) scale(1)
+		translate(calc(-1 * var(--tour-fit-x)), calc(-1 * var(--tour-fit-y)))
+		var(--tour-own);
+	transition: transform 1.4s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+:root {
+	--tour-scale: 0.42;
+	--tour-lift: -12vh;
+	--tour-tilt: 16deg;
+	--tour-turn: -26deg;
+	--tour-turn-2: -12deg;
+	--tour-spread: 1200px;
+}
+
+/* A narrow screen: a gentler turn and a closer stack, so it stays on it. */
+@media (max-width: 600px) {
+	:root {
+		--tour-scale: 0.5;
+		--tour-lift: -15vh;
+		--tour-turn: -20deg;
+		--tour-turn-2: -8deg;
+		--tour-spread: 700px;
+	}
+}
+
+:root[data-tour-layers] [data-tour-layer] {
+	transform: translateY(var(--tour-lift)) perspective(1600px)
+		scale(var(--tour-scale)) rotateX(var(--tour-tilt))
+		rotateY(var(--tour-turn))
+		translateZ(calc(var(--tour-depth) * var(--tour-spread)))
+		translate(var(--tour-fit-x), var(--tour-fit-y)) scale(var(--tour-fit))
+		translate(calc(-1 * var(--tour-fit-x)), calc(-1 * var(--tour-fit-y)))
+		var(--tour-own);
+}
+
+:root[data-tour-layers="2"] [data-tour-layer] {
+	--tour-turn: var(--tour-turn-2);
+}
+
+:root[data-tour-swing] [data-tour-layer] {
+	transition-duration: 3.2s;
+	transition-timing-function: ease-in-out;
+}
+
+/* While the layers are spread, the controls step aside. */
+:is(.clock-bar, .caption, .sound-toggle, .settings-button, .sound-hint) {
+	transition: opacity 400ms ease;
+}
+
+:root[data-tour-layers]
+	:is(
+		.clock-bar,
+		.caption,
+		.sound-toggle,
+		.settings-button,
+		.scene-markers,
+		.christ-markers
+	) {
+	opacity: 0;
+}
+
 .overlay[hidden] {
 	display: none;
 }
@@ -1755,7 +1963,13 @@ body {
 	overflow: visible;
 }
 
+/* The time centred at the top, between the buttons on either side (level
+   with their middles: they're 38px tall). */
 .clock-time {
+	position: fixed;
+	top: calc(max(var(--edge-gap), env(safe-area-inset-top)) + 19px);
+	left: 50%;
+	translate: -50% -50%;
 	color: white;
 	font:
 		500 1em/1 "Clock Digits",
@@ -2103,14 +2317,6 @@ body {
 		height: 38px;
 	}
 
-	/* The time centred at the top, between the buttons on either side. */
-	.clock-time {
-		position: fixed;
-		top: calc(max(var(--edge-gap), env(safe-area-inset-top)) + 19px);
-		left: 50%;
-		translate: -50% -50%;
-	}
-
 	.clock-speed {
 		font-size: 13px;
 	}
@@ -2120,7 +2326,7 @@ body {
 		height: 18px;
 	}
 
-	/* The time a little closer to the button than the button is to the edge. */
+	/* The pause and speed buttons a little closer together than they are to the edge. */
 	.clock-bar {
 		gap: 12px;
 	}
@@ -2128,7 +2334,7 @@ body {
 	/* As far from the bottom and sides as the top buttons are from theirs. */
 	.caption {
 		bottom: max(var(--edge-gap), env(safe-area-inset-bottom));
-		gap: 12px; /* like the time from the pause button */
+		gap: 12px; /* like the pause and speed buttons' gap */
 		width: calc(100vw - 2 * var(--edge-gap));
 	}
 
@@ -2265,7 +2471,10 @@ body {
 
 /* The project's code and README, at the bottom of the panel. */
 .settings-link {
+	border: 0;
+	background: none;
 	color: #e7b477;
+	cursor: pointer;
 	font:
 		600 var(--text-body)/1.4 system-ui,
 		sans-serif;
@@ -2440,7 +2649,7 @@ body {
 
 	.caption {
 		bottom: max(12px, env(safe-area-inset-bottom));
-		gap: 12px; /* like the time from the pause button */
+		gap: 12px; /* like the pause and speed buttons' gap */
 		width: min(700px, calc(100vw - 32px));
 	}
 

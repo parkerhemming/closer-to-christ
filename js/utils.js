@@ -40,6 +40,20 @@ function setStyle(selector, properties) {
 	}
 }
 
+// The loading screen, the phone's question about motion and the tutorial
+// cover the scene at first; the clock, the caption's first open seconds, the
+// markers' first glow and the sound hint wait until they've gone.
+function sceneCovered() {
+	return document.querySelector(
+		"#loading:not(.is-done), #motion-prompt:not([hidden]), #tour:not([hidden])",
+	);
+}
+
+function whenUncovered(then) {
+	if (sceneCovered()) setTimeout(() => whenUncovered(then), 250);
+	else setTimeout(then, 400);
+}
+
 function randomBetween(minimum, maximum) {
 	return minimum + Math.random() * (maximum - minimum);
 }
