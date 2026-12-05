@@ -12,9 +12,9 @@ function sceneTour() {
 	const text = tour.querySelector(".tour-text");
 	const eyebrow = tour.querySelector(".tour-eyebrow");
 	const next = tour.querySelector(".tour-next");
+	const skip = tour.querySelector(".tour-skip");
 	const root = document.documentElement;
 	const touch = matchMedia("(hover: none)").matches;
-	const phone = matchMedia("(max-width: 600px)");
 	const tap = touch ? "tap" : "click";
 
 	const lookAround = !sceneSettings.parallax
@@ -169,16 +169,40 @@ function sceneTour() {
 				// from its own origin to the screen's middle, which all the
 				// layers turn around.
 				const style = getComputedStyle(layer);
-				// On a phone, a layer wider than the screen (most of the land
-				// runs off its sides) is shrunk to its width around its own
-				// middle, so the planes stack evenly.
-				const box = layer.getBoundingClientRect();
-				const fit = phone.matches
-					? Math.min(1, innerWidth / box.width)
-					: 1;
 				const [ownX, ownY] = style.transformOrigin
 					.split(" ")
 					.map(parseFloat);
+				// Cut to the part the screen shows (the screen crops it the
+				// same way), so every plane is the screen's width and ends at
+				// its bottom, and the depth between them is plain to see.
+				const toLayer = new DOMMatrix()
+					.translate(ownX, ownY)
+					.multiply(
+						new DOMMatrix(
+							style.transform === "none"
+								? undefined
+								: style.transform,
+						).inverse(),
+					)
+					.translate(-ownX, -ownY);
+				const corners = [
+					[0, 0],
+					[innerWidth, 0],
+					[0, innerHeight],
+					[innerWidth, innerHeight],
+				].map(([x, y]) =>
+					toLayer.transformPoint(
+						new DOMPoint(x - layer.offsetLeft, y - layer.offsetTop),
+					),
+				);
+				const xs = corners.map((point) => point.x);
+				const ys = corners.map((point) => point.y);
+				const crop = [
+					Math.min(...ys),
+					layer.offsetWidth - Math.max(...xs),
+					layer.offsetHeight - Math.max(...ys),
+					Math.min(...xs),
+				].map((inset) => `${Math.max(0, inset)}px`);
 				const middleX = innerWidth / 2 - layer.offsetLeft;
 				const middleY = innerHeight / 2 - layer.offsetTop;
 				const dx = ownX - middleX;
@@ -188,9 +212,7 @@ function sceneTour() {
 						Math.log(Number(layer.dataset.z_index)) / Math.log(16) -
 						0.5,
 					"--tour-origin": `${middleX}px ${middleY}px`,
-					"--tour-fit": fit,
-					"--tour-fit-x": `${box.left + box.width / 2 - innerWidth / 2}px`,
-					"--tour-fit-y": `${box.top + box.height / 2 - innerHeight / 2}px`,
+					"--tour-crop": `inset(${crop.join(" ")})`,
 					"--tour-own":
 						style.transform === "none"
 							? "translate(0)"
@@ -216,8 +238,8 @@ function sceneTour() {
 					delete layer.dataset.tourLayer;
 					layer.style.removeProperty("--tour-depth");
 					layer.style.removeProperty("--tour-origin");
-					for (const name of ["own", "fit", "fit-x", "fit-y"])
-						layer.style.removeProperty(`--tour-${name}`);
+					layer.style.removeProperty("--tour-own");
+					layer.style.removeProperty("--tour-crop");
 				}
 			}, 1500);
 		}
@@ -233,6 +255,7 @@ function sceneTour() {
 			: `Tutorial · ${numbered.indexOf(step) + 1} of ${numbered.length}`;
 		next.textContent =
 			step.next ?? (index === steps.length - 1 ? "Begin" : "Next");
+		skip.hidden = index === steps.length - 1; // the last card only begins
 		tour.classList.toggle("is-welcome", Boolean(step.welcome));
 		tour.classList.toggle("is-layers", Boolean(step.layers));
 		spreadLayers(step.layers && !reducedMotion);
@@ -278,7 +301,7 @@ function sceneTour() {
 	next.addEventListener("click", () =>
 		current < steps.length - 1 ? show(current + 1) : finish(),
 	);
-	tour.querySelector(".tour-skip").addEventListener("click", finish);
+	skip.addEventListener("click", finish);
 	document.addEventListener("keydown", (event) => {
 		if (tour.hidden) return;
 		if (event.key === "Escape") finish();

@@ -1161,6 +1161,7 @@ body {
 }
 
 .tour-next {
+	margin-left: auto; /* on the right, even alone */
 	padding: 9px 20px;
 	border: 0;
 	border-radius: 999px;
@@ -1186,9 +1187,10 @@ body {
 [data-tour-layer] {
 	transform-origin: var(--tour-origin);
 	transform: translateY(0) perspective(1600px) scale(1) rotateX(0) rotateY(0)
-		translateZ(0) translate(var(--tour-fit-x), var(--tour-fit-y)) scale(1)
-		translate(calc(-1 * var(--tour-fit-x)), calc(-1 * var(--tour-fit-y)))
-		var(--tour-own);
+		translateZ(0) var(--tour-own);
+	/* Cut to what the screen shows of it (unseen at rest: the screen's own
+	   edges are the same). */
+	clip-path: var(--tour-crop);
 	transition: transform 1.4s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
 
@@ -1216,10 +1218,7 @@ body {
 	transform: translateY(var(--tour-lift)) perspective(1600px)
 		scale(var(--tour-scale)) rotateX(var(--tour-tilt))
 		rotateY(var(--tour-turn))
-		translateZ(calc(var(--tour-depth) * var(--tour-spread)))
-		translate(var(--tour-fit-x), var(--tour-fit-y)) scale(var(--tour-fit))
-		translate(calc(-1 * var(--tour-fit-x)), calc(-1 * var(--tour-fit-y)))
-		var(--tour-own);
+		translateZ(calc(var(--tour-depth) * var(--tour-spread))) var(--tour-own);
 }
 
 :root[data-tour-layers="2"] [data-tour-layer] {
