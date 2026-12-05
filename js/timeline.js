@@ -542,15 +542,27 @@ function timelineClock() {
 		heading = hour;
 		document.documentElement.dataset.jumping = "";
 		cancelAnimationFrame(easing);
+		// The hour and weather a share of the way through the jump (eased).
+		const at = (along) => {
+			const eased =
+				along < 0.5 ? 2 * along ** 2 : 1 - (2 - 2 * along) ** 2 / 2;
+			return {
+				hour: from.hour + (to.hour - from.hour) * eased,
+				weather: from.weather + (to.weather - from.weather) * eased,
+			};
+		};
+		// The drawn layers take the whole way at once (land.js).
+		document.dispatchEvent(
+			new CustomEvent("jump", { detail: { at, seconds } }),
+		);
 		function frame(now) {
 			const along = seconds
 				? Math.min((now - start) / 1000 / seconds, 1)
 				: 1;
-			const eased =
-				along < 0.5 ? 2 * along ** 2 : 1 - (2 - 2 * along) ** 2 / 2;
-			sceneSettings.hour = from.hour + (to.hour - from.hour) * eased;
-			sceneSettings.weatherIntensity =
-				from.weather + (to.weather - from.weather) * eased;
+			({
+				hour: sceneSettings.hour,
+				weather: sceneSettings.weatherIntensity,
+			} = at(along));
 			if (along === 1) {
 				heading = null;
 				// After a jump in time, a moment for everything to settle.
@@ -565,6 +577,7 @@ function timelineClock() {
 			} else {
 				showTime();
 				placeSun();
+				drawSky(); // a small canvas, so every frame is cheap
 			}
 			if (along < 1) {
 				easing = requestAnimationFrame(frame);

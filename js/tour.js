@@ -63,6 +63,7 @@ function sceneTour() {
 
 	let current = -1;
 	let following = 0;
+	let followTimer;
 
 	// The spotlight's box around the step's controls (with a little room), or
 	// null for the layers step.
@@ -258,16 +259,23 @@ function sceneTour() {
 		skip.hidden = index === steps.length - 1; // the last card only begins
 		tour.classList.toggle("is-welcome", Boolean(step.welcome));
 		tour.classList.toggle("is-layers", Boolean(step.layers));
+		tour.classList.toggle("is-round", Boolean(step.round));
+		tour.classList.remove("is-following");
 		spreadLayers(step.layers && !reducedMotion);
 		place();
 		card.focus({ preventScroll: true });
-		// The marker moves with the parallax; the spotlight follows it.
+		// The marker moves with the parallax: once the spotlight has reached
+		// it (quickly, see .is-round), it follows it exactly, without easing.
 		cancelAnimationFrame(following);
+		clearTimeout(followTimer);
 		if (step.round)
-			following = requestAnimationFrame(function follow() {
-				placeSpotlight();
-				following = requestAnimationFrame(follow);
-			});
+			followTimer = setTimeout(() => {
+				tour.classList.add("is-following");
+				following = requestAnimationFrame(function follow() {
+					placeSpotlight();
+					following = requestAnimationFrame(follow);
+				});
+			}, 260);
 	}
 
 	// Up at once, so the clock waits, but begun only once the loading screen
@@ -291,6 +299,7 @@ function sceneTour() {
 			localStorage.setItem("tourSeen", "yes");
 		} catch {}
 		cancelAnimationFrame(following);
+		clearTimeout(followTimer);
 		spreadLayers(false);
 		tour.classList.remove("is-shown");
 		setTimeout(() => {

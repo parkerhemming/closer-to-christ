@@ -1081,6 +1081,16 @@ body {
 	box-shadow: 0 0 0 200vmax rgba(4, 11, 16, 0.62);
 }
 
+/* To a gold circle: there quickly, so it isn't left behind the card, then
+   locked onto it as it moves with the parallax. */
+.tour.is-round .tour-spotlight {
+	transition-duration: 250ms;
+}
+
+.tour.is-following .tour-spotlight {
+	transition: opacity 400ms ease;
+}
+
 /* The layers step shows the whole scene. */
 .tour.is-layers .tour-spotlight {
 	opacity: 0;
@@ -1804,6 +1814,33 @@ body {
 	outline-offset: 2px;
 }
 
+/* A small pill on a row's right, where a switch would sit. */
+.settings-action {
+	flex-shrink: 0;
+	padding: 9px 22px;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.06);
+	color: rgba(235, 240, 239, 0.9);
+	font:
+		600 var(--text-body)/1.2 system-ui,
+		sans-serif;
+	cursor: pointer;
+	transition:
+		background-color 150ms ease,
+		border-color 150ms ease;
+
+	&:hover {
+		border-color: rgba(255, 255, 255, 0.28);
+		background: rgba(255, 255, 255, 0.12);
+	}
+
+	&:focus-visible {
+		outline: 2px solid #e7b477;
+		outline-offset: 2px;
+	}
+}
+
 .settings-switch-input:checked + .settings-switch::before {
 	translate: 24px 0;
 }
@@ -2470,10 +2507,7 @@ body {
 
 /* The project's code and README, at the bottom of the panel. */
 .settings-link {
-	border: 0;
-	background: none;
 	color: #e7b477;
-	cursor: pointer;
 	font:
 		600 var(--text-body)/1.4 system-ui,
 		sans-serif;
@@ -2620,6 +2654,10 @@ body {
 	.settings-choice span {
 		padding: 5px 0;
 		border-radius: 5px;
+	}
+
+	.settings-action {
+		padding: 4px 12px;
 	}
 
 	.clock-bar {

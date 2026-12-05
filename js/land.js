@@ -456,7 +456,36 @@ function swayLayer(
 	// wider, the layers changed light at different moments and shimmered.
 	const delay = motion.still ? 8 * stillLayers++ : 0;
 	let sent = [];
+	// A jump in time: the layer gets its colour all along the way (sampled
+	// on the jump's own easing, so it passes through the hours between) and
+	// draws it frame by frame itself, in step with the clock and the other
+	// layers, instead of a step at each scene update.
+	document.addEventListener("jump", ({ detail: { at, seconds } }) => {
+		if (!seconds) return;
+		const hour = sceneSettings.hour;
+		const weather = sceneSettings.weatherIntensity;
+		const path = [];
+		for (let i = 0; i <= 30; i++) {
+			({
+				hour: sceneSettings.hour,
+				weather: sceneSettings.weatherIntensity,
+			} = at(i / 30));
+			path.push(conditions());
+		}
+		sceneSettings.hour = hour;
+		sceneSettings.weatherIntensity = weather;
+		const last = path.at(-1);
+		sent = [
+			last.wind,
+			last.alive ? 1 : 0,
+			...last.grade,
+			...last.gradeOffset,
+		];
+		// 30 redraws a second keeps even Safari at a full 60fps (measured).
+		worker.postMessage({ path, seconds, fps: 30 });
+	});
 	document.addEventListener("scenesettings", () => {
+		if ("jumping" in document.documentElement.dataset) return; // on its path
 		const next = conditions();
 		const numbers = [
 			next.wind,

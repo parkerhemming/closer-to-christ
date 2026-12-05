@@ -453,35 +453,38 @@ const skyStops = [
 	"glowMiddle",
 	"glowEdge",
 ];
-const glideSky = glider((values) => {
-	const [horizon, low, middle, zenith, glowCore, glowMiddle, glowEdge] =
-		skyStops.map((_, i) => {
-			const [r, g, b, a] = values.slice(i * 4, i * 4 + 4);
-			return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a.toFixed(3)})`;
-		});
-	const canvas = document.querySelector(".sky-gradient");
-	const context = canvas.getContext("2d");
-	const { width, height } = canvas;
-	const sky = context.createLinearGradient(0, height, 0, 0);
-	sky.addColorStop(0, horizon);
-	sky.addColorStop(0.2, low);
-	sky.addColorStop(0.5, middle);
-	sky.addColorStop(1, zenith);
-	context.fillStyle = sky;
-	context.fillRect(0, 0, width, height);
+const glideSky = glider(
+	(values) => {
+		const [horizon, low, middle, zenith, glowCore, glowMiddle, glowEdge] =
+			skyStops.map((_, i) => {
+				const [r, g, b, a] = values.slice(i * 4, i * 4 + 4);
+				return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a.toFixed(3)})`;
+			});
+		const canvas = document.querySelector(".sky-gradient");
+		const context = canvas.getContext("2d");
+		const { width, height } = canvas;
+		const sky = context.createLinearGradient(0, height, 0, 0);
+		sky.addColorStop(0, horizon);
+		sky.addColorStop(0.2, low);
+		sky.addColorStop(0.5, middle);
+		sky.addColorStop(1, zenith);
+		context.fillStyle = sky;
+		context.fillRect(0, 0, width, height);
 
-	context.save();
-	context.translate(width * 0.2, height);
-	context.scale(width, height);
-	const glow = context.createRadialGradient(0, 0, 0, 0, 0, 1);
-	glow.addColorStop(0, glowCore);
-	glow.addColorStop(0.35, glowMiddle);
-	glow.addColorStop(0.59, glowEdge);
-	glow.addColorStop(0.75, glowEdge.replace(/[\d.]+\)$/, "0)")); // fades out
-	context.fillStyle = glow;
-	context.fillRect(-0.2, -1, 1, 1);
-	context.restore();
-});
+		context.save();
+		context.translate(width * 0.2, height);
+		context.scale(width, height);
+		const glow = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+		glow.addColorStop(0, glowCore);
+		glow.addColorStop(0.35, glowMiddle);
+		glow.addColorStop(0.59, glowEdge);
+		glow.addColorStop(0.75, glowEdge.replace(/[\d.]+\)$/, "0)")); // fades out
+		context.fillStyle = glow;
+		context.fillRect(-0.2, -1, 1, 1);
+		context.restore();
+	},
+	{ fps: 60 }, // a small canvas: every frame costs nothing measurable
+);
 
 function drawSky() {
 	glideSky(

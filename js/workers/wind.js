@@ -95,6 +95,7 @@ let drawPending = false;
 // the light in steps), and when it last moved.
 let shown = null;
 let lastGlide = 0;
+let path = null; // a jump in time's colours, while it lasts (see glide)
 let lastTime = performance.now();
 let reportedFirstFrame = false;
 
@@ -238,6 +239,27 @@ function glide(now) {
 	const target = [...conditions.grade, ...conditions.gradeOffset];
 	const elapsed = lastGlide ? Math.min((now - lastGlide) / 1000, 0.25) : 0;
 	lastGlide = now;
+	// A jump in time: the colour all along it, given at once; followed frame
+	// by frame, the same in every browser.
+	if (path) {
+		// (A frame can be stamped a moment before the path arrived.)
+		const along = Math.min(
+			1,
+			Math.max(0, (now - path.start) / path.duration),
+		);
+		const place = along * (path.steps.length - 1);
+		const i = Math.min(Math.floor(place), path.steps.length - 2);
+		const [from, to] = [path.steps[i], path.steps[i + 1]];
+		const a = [...from.grade, ...from.gradeOffset];
+		const b = [...to.grade, ...to.gradeOffset];
+		shown = a.map((value, j) => value + (b[j] - value) * (place - i));
+		conditions = place - i < 0.5 ? from : to;
+		if (along < 1) return true;
+		conditions = path.steps.at(-1);
+		shown = [...conditions.grade, ...conditions.gradeOffset];
+		path = null;
+		return false;
+	}
 	if (!shown || paused || !conditions.settle) {
 		shown = target;
 		return false;
@@ -253,12 +275,14 @@ function glide(now) {
 }
 
 // Still layers: a redraw on the next frame after a change, and then up to 30
-// a second while the colour glides.
+// a second while the colour glides (during a jump in time, as many as the
+// page asks for).
 function requestDraw() {
 	if (!still || !gl || drawPending) return;
 	drawPending = true;
 	nextFrame(function step(now) {
-		if (now - lastGlide < 31) return nextFrame(step);
+		const gap = path ? 1000 / path.fps - 2 : 31;
+		if (now - lastGlide < gap) return nextFrame(step);
 		drawPending = false;
 		const moving = glide(now);
 		if (cssSize[0]) draw(now);
@@ -296,6 +320,13 @@ self.onmessage = ({ data }) => {
 	if (data.canvas) canvas = data.canvas;
 	if (data.maximumScale) maximumScale = data.maximumScale;
 	if (data.conditions) conditions = data.conditions;
+	if (data.path)
+		path = {
+			steps: data.path,
+			start: performance.now(),
+			duration: data.seconds * 1000,
+			fps: data.fps,
+		};
 	if (data.tile) tile = data.tile;
 	if ("hidden" in data) paused = data.hidden;
 	if (data.size) {
@@ -310,7 +341,7 @@ self.onmessage = ({ data }) => {
 			if (reportedFirstFrame) draw(performance.now());
 		}
 	}
-	if (data.size || data.conditions) requestDraw();
+	if (data.size || data.conditions || data.path) requestDraw();
 	if (data.canvas)
 		setup(data).catch((error) =>
 			self.postMessage({ failed: String(error) }),
