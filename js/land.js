@@ -354,6 +354,9 @@ function swayInWind() {
 }
 
 let stillLayers = 0;
+// Each drawn layer's first frame on screen; the loading screen waits for
+// them (loadScene), so no layer swaps in while the scene is in view.
+const firstFrames = [];
 
 // layer: the element showing the layer's image until its drawn copy is up.
 // light(): the time of day's CSS filters for it. swayUrl: its motion map, or
@@ -432,8 +435,19 @@ function swayLayer(
 		},
 		[offscreen],
 	);
+	let shown;
+	firstFrames.push(new Promise((resolve) => (shown = resolve)));
 	worker.onmessage = ({ data }) => {
-		if (data === "drawn") land.classList.add("is-swaying");
+		// The CSS copy goes only once the drawn one has reached the screen (two
+		// frames on), or the layer blinks empty in between.
+		if (data === "drawn")
+			requestAnimationFrame(() =>
+				requestAnimationFrame(() => {
+					land.classList.add("is-swaying");
+					shown();
+				}),
+			);
+		else if (data.failed) shown(); // it keeps its CSS copy
 	};
 	// Only once the light or wind has moved enough to see (as in setStyle),
 	// and the still layers a few milliseconds apart, not all in one frame:

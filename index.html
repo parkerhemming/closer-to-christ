@@ -709,14 +709,17 @@
 			applyTimeOfDay();
 			document.addEventListener("scenesettings", applyTimeOfDay);
 			timelineClock();
-			loadScene().then(() => {
+			// The scene's layers are set up under the loading screen; the
+			// rest once it's gone.
+			loadScene(() => {
 				createStars({ high: 300, medium: 150, low: 90 }[getQuality()]);
-				createShootingStars();
 				createStorm();
-				earthquakes();
 				createCityLights();
 				landShadows();
 				swayInWind();
+			}).then(() => {
+				createShootingStars();
+				earthquakes();
 				parallax();
 				settingsPanel();
 				teachingMarkers();

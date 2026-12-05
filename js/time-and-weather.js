@@ -26,8 +26,9 @@ const sceneSettings = {
 	// Whether the scene's sound is on (the speaker button by the gear). Each
 	// visit starts muted.
 	sound: false,
-	// The loading screen stays up at least this long so its verse can be read.
-	minimumLoadingSeconds: 4,
+	// The loading screen stays up at least this long so its verse can be read,
+	// and longer while the scene is still loading.
+	minimumLoadingSeconds: 2.5,
 };
 
 const reducedMotion = window.matchMedia(

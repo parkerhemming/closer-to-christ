@@ -56,8 +56,10 @@ function sceneImageUrls() {
 }
 
 // Shows the loading screen until every scene image is downloaded and decoded,
-// so layers appear together instead of popping in one by one.
-async function loadScene() {
+// so layers appear together instead of popping in one by one. Then
+// startScene sets up the drawn layers under it, and it waits for their first
+// frames too, so none swaps in once the scene is in view.
+async function loadScene(startScene) {
 	const loading = document.getElementById("loading");
 	const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -124,9 +126,11 @@ async function loadScene() {
 	await Promise.race([images, wait(25000)]);
 	renderStats.loadSeconds = performance.now() / 1000;
 
-	await wait(
-		(sceneSettings.minimumLoadingSeconds - renderStats.loadSeconds) * 1000,
-	);
+	// At most 8 seconds more: a layer that never draws keeps its still image.
+	startScene();
+	await Promise.race([Promise.all(firstFrames), wait(8000)]);
+
+	await wait(sceneSettings.minimumLoadingSeconds * 1000 - performance.now());
 	loading.style.setProperty("--progress", 1);
 	loading.classList.add("is-done");
 	loading.addEventListener("transitionend", () => loading.remove(), {
