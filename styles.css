@@ -1213,53 +1213,29 @@ body {
 /* The layers step: each layer is pushed back by its depth (--tour-depth,
    set by js/tour.js) and the stack turns slowly, around the middle of the
    screen (--tour-origin). The parallax's own movement still applies. */
-/* At rest the same steps as when spread, with no effect (the perspective
-   does nothing while every layer is flat), so the browser eases each value
-   on its own. */
 [data-tour-layer] {
 	transform-origin: var(--tour-origin);
-	transform: translateY(0) perspective(1600px) scale(1) rotateX(0) rotateY(0)
-		translateZ(0) var(--tour-own);
-	/* Cut to what the screen shows of it (unseen at rest: the screen's own
-	   edges are the same). */
 	clip-path: var(--tour-crop);
-	transition: transform 1.4s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+/* Keep the landscape visible when the sky turns its back to the viewer. */
+#sky[data-tour-layer] {
+	backface-visibility: hidden;
 }
 
 :root {
 	--tour-scale: 0.42;
 	--tour-lift: -12vh;
-	--tour-tilt: 16deg;
-	--tour-turn: -26deg;
-	--tour-turn-2: -12deg;
-	--tour-spread: 1200px;
+	--tour-tilt: 13deg;
+	--tour-spread: min(100vw, 1200px);
 }
 
-/* A narrow screen: a gentler turn and a closer stack, so it stays on it. */
 @media (max-width: 600px) {
 	:root {
 		--tour-scale: 0.5;
 		--tour-lift: -15vh;
-		--tour-turn: -20deg;
-		--tour-turn-2: -8deg;
-		--tour-spread: 700px;
+		--tour-spread: 100vw;
 	}
-}
-
-:root[data-tour-layers] [data-tour-layer] {
-	transform: translateY(var(--tour-lift)) perspective(1600px)
-		scale(var(--tour-scale)) rotateX(var(--tour-tilt))
-		rotateY(var(--tour-turn))
-		translateZ(calc(var(--tour-depth) * var(--tour-spread))) var(--tour-own);
-}
-
-:root[data-tour-layers="2"] [data-tour-layer] {
-	--tour-turn: var(--tour-turn-2);
-}
-
-:root[data-tour-swing] [data-tour-layer] {
-	transition-duration: 3.2s;
-	transition-timing-function: ease-in-out;
 }
 
 /* While the layers are spread, the controls step aside. */

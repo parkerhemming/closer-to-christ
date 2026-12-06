@@ -157,19 +157,31 @@ function sceneTour() {
 	// The layers step: each layer is pushed back by its parallax depth (on a
 	// log scale, so the far ones don't bunch up) and the stack is turned, all
 	// around the middle of the screen. The parallax still moves them.
-	let swing;
+	const layerAnimations = new Map();
+	const flat = "translateY(0px) perspective(1600px) scale3d(1, 1, 1) rotateX(0deg) rotateY(0deg) translateZ(0px) var(--tour-own)";
+	const turned = (angle) => `translateY(var(--tour-lift)) perspective(1600px) scale3d(var(--tour-scale), var(--tour-scale), var(--tour-scale)) rotateX(var(--tour-tilt)) rotateY(${angle}deg) translateZ(calc(var(--tour-depth) * var(--tour-spread))) var(--tour-own)`;
+
+	function clearLayer(layer) {
+		layerAnimations.get(layer)?.cancel();
+		layerAnimations.delete(layer);
+		delete layer.dataset.tourLayer;
+		for (const property of ["depth", "origin", "own", "crop"])
+			layer.style.removeProperty("--tour-" + property);
+	}
 	const layers = () =>
 		[...document.querySelectorAll("[data-z_index]")].filter(
 			(layer) => !layer.parentElement.closest("[data-z_index]"),
 		);
 	function spreadLayers(on) {
-		clearInterval(swing);
 		if (on) {
+			for (const layer of layerAnimations.keys()) clearLayer(layer);
+			root.dataset.tourLayers = "";
 			for (const layer of layers()) {
 				// The layer keeps its own transform (centring, overscan), moved
 				// from its own origin to the screen's middle, which all the
 				// layers turn around.
 				const style = getComputedStyle(layer);
+				const front = parseInt(style.zIndex, 10) || 0;
 				const [ownX, ownY] = style.transformOrigin
 					.split(" ")
 					.map(parseFloat);
@@ -220,29 +232,45 @@ function sceneTour() {
 							: `translate(${dx}px, ${dy}px) ${style.transform} translate(${-dx}px, ${-dy}px)`,
 				});
 				layer.dataset.tourLayer = "";
+				// Reverse the paint order as the planes pass edge-on, so the
+				// more distant layers come forward on the back half of the turn.
+				const back = 90 - front;
+				const edge = (angle, zIndex) => ({
+					offset: (-angle - 36) / 360,
+					transform: turned(angle), zIndex,
+				});
+				const frames = [
+					{ offset: 0, transform: turned(-36), zIndex: front },
+					edge(-90, front), edge(-90, back),
+					edge(-270, back), edge(-270, front),
+					{ offset: 1, transform: turned(-396), zIndex: front },
+				];
+				const spread = layer.animate(
+					[{ transform: flat }, { transform: turned(-36) }],
+					{ duration: 1800, easing: "ease-out", fill: "forwards" },
+				);
+				layerAnimations.set(layer, spread);
+				spread.onfinish = () => {
+					if (layerAnimations.get(layer) !== spread) return;
+					const spin = layer.animate(frames, { duration: 30000, iterations: Infinity });
+					spin.startTime = spread.startTime + spread.effect.getTiming().duration;
+					layerAnimations.set(layer, spin);
+					spread.cancel();
+				};
 			}
-			// Next frame, so the layers start from where they are.
-			requestAnimationFrame(() => {
-				root.dataset.tourLayers = "1";
-				swing = setInterval(() => {
-					root.dataset.tourSwing = "";
-					root.dataset.tourLayers =
-						root.dataset.tourLayers === "1" ? "2" : "1";
-				}, 3200);
-			});
 		} else if ("tourLayers" in root.dataset) {
 			delete root.dataset.tourLayers;
-			delete root.dataset.tourSwing;
-			setTimeout(() => {
-				if ("tourLayers" in root.dataset) return; // spread again meanwhile
-				for (const layer of layers()) {
-					delete layer.dataset.tourLayer;
-					layer.style.removeProperty("--tour-depth");
-					layer.style.removeProperty("--tour-origin");
-					layer.style.removeProperty("--tour-own");
-					layer.style.removeProperty("--tour-crop");
-				}
-			}, 1500);
+			for (const [layer, spin] of layerAnimations) {
+				const from = getComputedStyle(layer).transform;
+				spin.cancel();
+				const exit = layer.animate([{ transform: from }, { transform: flat }], {
+					duration: 850, easing: "ease-in-out", fill: "forwards",
+				});
+				layerAnimations.set(layer, exit);
+				exit.onfinish = () => {
+					if (layerAnimations.get(layer) === exit) clearLayer(layer);
+				};
+			}
 		}
 	}
 
