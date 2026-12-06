@@ -174,94 +174,142 @@ function sceneTour() {
 		[...document.querySelectorAll("[data-z_index]")].filter(
 			(layer) => !layer.parentElement.closest("[data-z_index]"),
 		);
+	// Where a layer sits in the turn, measured from the screen as it is now
+	// (again on every resize): its own transform (centring, overscan) moved
+	// from its own origin to the screen's middle, which all the layers turn
+	// around, and the part of it the screen shows.
+	function placeLayer(layer) {
+		// Its own transform and origin, without the turn running on it or
+		// the tour's own origin in the way (all within this one step, so
+		// nothing on screen changes).
+		const running = layerAnimations.get(layer);
+		const effect = running?.effect;
+		const tagged = "tourLayer" in layer.dataset;
+		if (running) running.effect = null;
+		delete layer.dataset.tourLayer;
+		const style = getComputedStyle(layer);
+		const own = style.transform;
+		const [ownX, ownY] = style.transformOrigin.split(" ").map(parseFloat);
+		if (tagged) layer.dataset.tourLayer = "";
+		if (running) running.effect = effect;
+		// Cut to the part the screen shows (the screen crops it the same
+		// way), so every plane is the screen's width and ends at its bottom,
+		// and the depth between them is plain to see.
+		const toLayer = new DOMMatrix()
+			.translate(ownX, ownY)
+			.multiply(new DOMMatrix(own === "none" ? undefined : own).inverse())
+			.translate(-ownX, -ownY);
+		const corners = [
+			[0, 0],
+			[innerWidth, 0],
+			[0, innerHeight],
+			[innerWidth, innerHeight],
+		].map(([x, y]) =>
+			toLayer.transformPoint(
+				new DOMPoint(x - layer.offsetLeft, y - layer.offsetTop),
+			),
+		);
+		const xs = corners.map((point) => point.x);
+		const ys = corners.map((point) => point.y);
+		const crop = [
+			Math.min(...ys),
+			layer.offsetWidth - Math.max(...xs),
+			layer.offsetHeight - Math.max(...ys),
+			Math.min(...xs),
+		].map((inset) => `${Math.max(0, inset)}px`);
+		const middleX = innerWidth / 2 - layer.offsetLeft;
+		const middleY = innerHeight / 2 - layer.offsetTop;
+		const dx = ownX - middleX;
+		const dy = ownY - middleY;
+		setStyleProperties(layer, {
+			"--tour-depth":
+				Math.log(Number(layer.dataset.z_index)) / Math.log(16) - 0.5,
+			"--tour-origin": `${middleX}px ${middleY}px`,
+			"--tour-crop": `inset(${crop.join(" ")})`,
+			"--tour-own":
+				own === "none"
+					? "translate(0)"
+					: `translate(${dx}px, ${dy}px) ${own} translate(${-dx}px, ${-dy}px)`,
+		});
+	}
+
+	// The turn's keyframes for a layer. The paint order reverses as the
+	// planes pass edge-on, so the more distant layers come forward on the
+	// back half. A layer shows its back from the moment it's edge-on to the
+	// eye (not at 90deg: the perspective sees a plane behind the middle side
+	// on later, and one in front of it earlier): the sky turns transparent
+	// there, and the figure shows a darkened, wooden back.
+	const probe = document.createElement("div");
+	probe.style.cssText =
+		"position: absolute; visibility: hidden; width: var(--tour-spread)";
+	const backOfFigure =
+		"brightness(0.42) sepia(0.85) saturate(1.1) contrast(1.05)";
+	function spinFrames(layer, front) {
+		const back = 90 - front;
+		const sky = layer.id === "sky";
+		const figure = layer.classList.contains("christ");
+		document.body.append(probe);
+		const spreadPx = probe.offsetWidth;
+		probe.remove();
+		const settings = getComputedStyle(root);
+		const scale = parseFloat(settings.getPropertyValue("--tour-scale"));
+		const tilt =
+			(parseFloat(settings.getPropertyValue("--tour-tilt")) * Math.PI) /
+			180;
+		const depth =
+			parseFloat(layer.style.getPropertyValue("--tour-depth")) * spreadPx;
+		// Facing the eye while 1600 cos(angle) cos(tilt) > scale * depth.
+		const edgeOn =
+			(Math.acos(
+				clamp((scale * depth) / (1600 * Math.cos(tilt)), -1, 1),
+			) *
+				180) /
+			Math.PI;
+		const turnsAway = -edgeOn;
+		const turnsBack = -360 + edgeOn;
+		const frame = (angle, nudge = 0) => {
+			const at = angle + nudge; // which side of a switch this frame is on
+			const showsBack = at < turnsAway && at > turnsBack;
+			return {
+				offset: (-angle - 36) / 360,
+				transform: turned(angle),
+				zIndex: at < -90 && at > -270 ? back : front,
+				...(sky && { opacity: showsBack ? 0 : 1 }),
+				...(figure && { filter: showsBack ? backOfFigure : "none" }),
+			};
+		};
+		// A keyframe every 30deg: Safari plays the turn through Core
+		// Animation, which blends each pair of keyframes the shortest way
+		// round, so a jump of 180deg could turn some layers backwards. Each
+		// switch gets a keyframe on either side of it, so it happens exactly
+		// there.
+		const switches = [-90, -270, turnsAway, turnsBack];
+		const angles = [
+			...new Set([
+				...Array.from({ length: 13 }, (_, i) => -36 - 30 * i),
+				...switches,
+			]),
+		]
+			.filter((angle) => angle <= -36 && angle >= -396)
+			.sort((a, b) => b - a);
+		return angles.flatMap((angle) =>
+			switches.includes(angle)
+				? [frame(angle, 0.001), frame(angle, -0.001)]
+				: [frame(angle)],
+		);
+	}
+
+	const fronts = new Map();
 	function spreadLayers(on) {
 		if (on) {
 			for (const layer of layerAnimations.keys()) clearLayer(layer);
 			root.dataset.tourLayers = "";
 			for (const layer of layers()) {
-				// The layer keeps its own transform (centring, overscan), moved
-				// from its own origin to the screen's middle, which all the
-				// layers turn around.
-				const style = getComputedStyle(layer);
-				const front = parseInt(style.zIndex, 10) || 0;
-				const [ownX, ownY] = style.transformOrigin
-					.split(" ")
-					.map(parseFloat);
-				// Cut to the part the screen shows (the screen crops it the
-				// same way), so every plane is the screen's width and ends at
-				// its bottom, and the depth between them is plain to see.
-				const toLayer = new DOMMatrix()
-					.translate(ownX, ownY)
-					.multiply(
-						new DOMMatrix(
-							style.transform === "none"
-								? undefined
-								: style.transform,
-						).inverse(),
-					)
-					.translate(-ownX, -ownY);
-				const corners = [
-					[0, 0],
-					[innerWidth, 0],
-					[0, innerHeight],
-					[innerWidth, innerHeight],
-				].map(([x, y]) =>
-					toLayer.transformPoint(
-						new DOMPoint(x - layer.offsetLeft, y - layer.offsetTop),
-					),
-				);
-				const xs = corners.map((point) => point.x);
-				const ys = corners.map((point) => point.y);
-				const crop = [
-					Math.min(...ys),
-					layer.offsetWidth - Math.max(...xs),
-					layer.offsetHeight - Math.max(...ys),
-					Math.min(...xs),
-				].map((inset) => `${Math.max(0, inset)}px`);
-				const middleX = innerWidth / 2 - layer.offsetLeft;
-				const middleY = innerHeight / 2 - layer.offsetTop;
-				const dx = ownX - middleX;
-				const dy = ownY - middleY;
-				setStyleProperties(layer, {
-					"--tour-depth":
-						Math.log(Number(layer.dataset.z_index)) / Math.log(16) -
-						0.5,
-					"--tour-origin": `${middleX}px ${middleY}px`,
-					"--tour-crop": `inset(${crop.join(" ")})`,
-					"--tour-own":
-						style.transform === "none"
-							? "translate(0)"
-							: `translate(${dx}px, ${dy}px) ${style.transform} translate(${-dx}px, ${-dy}px)`,
-				});
+				const front = parseInt(getComputedStyle(layer).zIndex, 10) || 0;
+				fronts.set(layer, front);
+				placeLayer(layer);
 				layer.dataset.tourLayer = "";
-				// Reverse the paint order as the planes pass edge-on, so the
-				// more distant layers come forward on the back half of the turn.
-				const back = 90 - front;
-				// The sky, brought forward on the back half, is hidden there
-				// (switched while it's edge-on, so unseen): Safari ignores its
-				// backface-visibility.
-				const sky = layer.id === "sky";
-				const edge = (angle, zIndex) => ({
-					offset: (-angle - 36) / 360,
-					transform: turned(angle),
-					zIndex,
-					...(sky && { opacity: zIndex === back ? 0 : 1 }),
-				});
-				// A keyframe every 30deg: Safari plays the spin through Core
-				// Animation, which blends each pair of keyframes the shortest
-				// way round, so a jump of 180deg could turn some layers
-				// backwards. The paint order (and the sky) switch exactly
-				// edge-on, at -90deg and -270deg.
-				const frames = [];
-				for (let angle = -36; angle >= -396; angle -= 30) {
-					if (angle < -90 && angle + 30 > -90)
-						frames.push(edge(-90, front), edge(-90, back));
-					if (angle < -270 && angle + 30 > -270)
-						frames.push(edge(-270, back), edge(-270, front));
-					frames.push(
-						edge(angle, angle < -90 && angle > -270 ? back : front),
-					);
-				}
+				const frames = spinFrames(layer, front);
 				const spread = layer.animate(
 					[{ transform: flat }, { transform: turned(-36) }],
 					{ duration: 1800, easing: "ease-out", fill: "forwards" },
@@ -370,9 +418,34 @@ function sceneTour() {
 		if (event.key === "Escape") finish();
 		if (event.key === "ArrowRight") next.click();
 	});
-	window.addEventListener("resize", () => !tour.hidden && place(), {
-		passive: true,
-	});
+	// A resize re-measures the layers and hands the running turn its new
+	// keyframes (it carries on from where it was), once a frame at most.
+	let relayout = 0;
+	window.addEventListener(
+		"resize",
+		() => {
+			if (tour.hidden) return;
+			place();
+			if (!("tourLayers" in root.dataset) || relayout) return;
+			relayout = requestAnimationFrame(() => {
+				relayout = 0;
+				for (const [layer, animation] of layerAnimations) {
+					placeLayer(layer);
+					const duration = animation.effect?.getTiming().duration;
+					if (duration === 30000)
+						animation.effect.setKeyframes(
+							spinFrames(layer, fronts.get(layer)),
+						);
+					else if (duration === 1800)
+						animation.effect.setKeyframes([
+							{ transform: flat },
+							{ transform: turned(-36) },
+						]);
+				}
+			});
+		},
+		{ passive: true },
+	);
 
 	// Settings can show it again.
 	document.querySelector(".tour-replay").addEventListener("click", () => {
