@@ -158,8 +158,10 @@ function sceneTour() {
 	// log scale, so the far ones don't bunch up) and the stack is turned, all
 	// around the middle of the screen. The parallax still moves them.
 	const layerAnimations = new Map();
-	const flat = "translateY(0px) perspective(1600px) scale3d(1, 1, 1) rotateX(0deg) rotateY(0deg) translateZ(0px) var(--tour-own)";
-	const turned = (angle) => `translateY(var(--tour-lift)) perspective(1600px) scale3d(var(--tour-scale), var(--tour-scale), var(--tour-scale)) rotateX(var(--tour-tilt)) rotateY(${angle}deg) translateZ(calc(var(--tour-depth) * var(--tour-spread))) var(--tour-own)`;
+	const flat =
+		"translateY(0px) perspective(1600px) scale3d(1, 1, 1) rotateX(0deg) rotateY(0deg) translateZ(0px) var(--tour-own)";
+	const turned = (angle) =>
+		`translateY(var(--tour-lift)) perspective(1600px) scale3d(var(--tour-scale), var(--tour-scale), var(--tour-scale)) rotateX(var(--tour-tilt)) rotateY(${angle}deg) translateZ(calc(var(--tour-depth) * var(--tour-spread))) var(--tour-own)`;
 
 	function clearLayer(layer) {
 		layerAnimations.get(layer)?.cancel();
@@ -235,16 +237,31 @@ function sceneTour() {
 				// Reverse the paint order as the planes pass edge-on, so the
 				// more distant layers come forward on the back half of the turn.
 				const back = 90 - front;
+				// The sky, brought forward on the back half, is hidden there
+				// (switched while it's edge-on, so unseen): Safari ignores its
+				// backface-visibility.
+				const sky = layer.id === "sky";
 				const edge = (angle, zIndex) => ({
 					offset: (-angle - 36) / 360,
-					transform: turned(angle), zIndex,
+					transform: turned(angle),
+					zIndex,
+					...(sky && { opacity: zIndex === back ? 0 : 1 }),
 				});
-				const frames = [
-					{ offset: 0, transform: turned(-36), zIndex: front },
-					edge(-90, front), edge(-90, back),
-					edge(-270, back), edge(-270, front),
-					{ offset: 1, transform: turned(-396), zIndex: front },
-				];
+				// A keyframe every 30deg: Safari plays the spin through Core
+				// Animation, which blends each pair of keyframes the shortest
+				// way round, so a jump of 180deg could turn some layers
+				// backwards. The paint order (and the sky) switch exactly
+				// edge-on, at -90deg and -270deg.
+				const frames = [];
+				for (let angle = -36; angle >= -396; angle -= 30) {
+					if (angle < -90 && angle + 30 > -90)
+						frames.push(edge(-90, front), edge(-90, back));
+					if (angle < -270 && angle + 30 > -270)
+						frames.push(edge(-270, back), edge(-270, front));
+					frames.push(
+						edge(angle, angle < -90 && angle > -270 ? back : front),
+					);
+				}
 				const spread = layer.animate(
 					[{ transform: flat }, { transform: turned(-36) }],
 					{ duration: 1800, easing: "ease-out", fill: "forwards" },
@@ -252,8 +269,12 @@ function sceneTour() {
 				layerAnimations.set(layer, spread);
 				spread.onfinish = () => {
 					if (layerAnimations.get(layer) !== spread) return;
-					const spin = layer.animate(frames, { duration: 30000, iterations: Infinity });
-					spin.startTime = spread.startTime + spread.effect.getTiming().duration;
+					const spin = layer.animate(frames, {
+						duration: 30000,
+						iterations: Infinity,
+					});
+					spin.startTime =
+						spread.startTime + spread.effect.getTiming().duration;
 					layerAnimations.set(layer, spin);
 					spread.cancel();
 				};
@@ -263,9 +284,14 @@ function sceneTour() {
 			for (const [layer, spin] of layerAnimations) {
 				const from = getComputedStyle(layer).transform;
 				spin.cancel();
-				const exit = layer.animate([{ transform: from }, { transform: flat }], {
-					duration: 850, easing: "ease-in-out", fill: "forwards",
-				});
+				const exit = layer.animate(
+					[{ transform: from }, { transform: flat }],
+					{
+						duration: 850,
+						easing: "ease-in-out",
+						fill: "forwards",
+					},
+				);
 				layerAnimations.set(layer, exit);
 				exit.onfinish = () => {
 					if (layerAnimations.get(layer) === exit) clearLayer(layer);

@@ -867,8 +867,10 @@ body {
 
 /* The smaller still image covers the layer until its full-size canvas
    draws. Jerusalem keeps its texture on the pseudo-element below its lights. */
-:root[data-preview-land] .scenery:not(.is-swaying, [data-scenery="distant-jerusalem"]),
-:root[data-preview-land] .scenery[data-scenery="distant-jerusalem"]:not(.is-swaying)::before {
+:root[data-preview-land]
+	.scenery:not(.is-swaying, [data-scenery="distant-jerusalem"]),
+:root[data-preview-land]
+	.scenery[data-scenery="distant-jerusalem"]:not(.is-swaying)::before {
 	background-image: var(--preview-texture);
 }
 
@@ -1236,6 +1238,16 @@ body {
 		--tour-lift: -15vh;
 		--tour-spread: 100vw;
 	}
+}
+
+/* While the layers are spread, the rain, lightning and the storm's dark
+   wash step aside too: they belong to the whole screen, not to a layer. */
+:is(.rain-layer, .lightning-layer) {
+	transition: opacity 400ms ease;
+}
+
+:root[data-tour-layers] :is(.rain-layer, .lightning-layer, .storm-tone) {
+	opacity: 0;
 }
 
 /* While the layers are spread, the controls step aside. */
