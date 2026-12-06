@@ -238,12 +238,12 @@ function sceneTour() {
 	// back half. A layer shows its back from the moment it's edge-on to the
 	// eye (not at 90deg: the perspective sees a plane behind the middle side
 	// on later, and one in front of it earlier): the sky turns transparent
-	// there, and the figure shows a darkened, wooden back.
+	// there, and the figure shows a flat, dark shade (its back).
 	const probe = document.createElement("div");
 	probe.style.cssText =
 		"position: absolute; visibility: hidden; width: var(--tour-spread)";
-	const backOfFigure =
-		"brightness(0.42) sepia(0.85) saturate(1.1) contrast(1.05)";
+	// The figure's back: one flat, dark wooden shade (a silhouette).
+	const backOfFigure = "brightness(0) invert(0.14) sepia(1) saturate(2.2)";
 	function spinFrames(layer, front) {
 		const back = 90 - front;
 		const sky = layer.id === "sky";
