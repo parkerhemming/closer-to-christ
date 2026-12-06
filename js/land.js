@@ -269,8 +269,13 @@ function earthquakes() {
 // farther off and its bushes stiffer, so it moves less. Without a worker
 // canvas or WebGL, with reduced motion or on low quality, the still images
 // stay.
-function swayInWind() {
+function swayInWind(imageDownloaded) {
 	if (!("transferControlToOffscreen" in HTMLCanvasElement.prototype)) return;
+	function addLayer(layer, canvas, sway, options) {
+		swayLayer(layer, canvas, sway, options, imageDownloaded).catch((error) => {
+			console.warn("Keeping the still layer", layer, error);
+		});
+	}
 	// Drawn still (see wind.js), so their light changes without the browser
 	// redrawing them in full each tick: the clouds, below CSS-pixel resolution
 	// (their images are soft and half-size anyway, and each layer is a whole
@@ -285,7 +290,7 @@ function swayInWind() {
 		maximumScale: 0.7,
 	};
 	for (const cloud of ["far", "deep", "middle", "midband", "lower", "near"]) {
-		swayLayer(
+		addLayer(
 			`.storm-cloud--${cloud} .storm-cloud__texture`,
 			`.storm-cloud--${cloud} canvas`,
 			null,
@@ -297,10 +302,10 @@ function swayInWind() {
 	const landLight = () =>
 		`brightness(${lightFor("landLight")}) saturate(${lightFor("landSaturation")}) sepia(${byTime(timeCurves.landWarmth)})`;
 	const far = { light: landLight, still: true, maximumScale: 2 };
-	swayLayer('[data-scenery="far-mountains"]', ".land-wind--far", null, far);
-	swayLayer('[data-scenery="distant-hills"]', ".land-wind--hills", null, far);
-	swayLayer('[data-scenery="olives"]', ".land-wind--olives", null, far);
-	swayLayer(
+	addLayer('[data-scenery="far-mountains"]', ".land-wind--far", null, far);
+	addLayer('[data-scenery="distant-hills"]', ".land-wind--hills", null, far);
+	addLayer('[data-scenery="olives"]', ".land-wind--olives", null, far);
+	addLayer(
 		'[data-scenery="distant-jerusalem"]',
 		".land-wind--city",
 		null,
@@ -317,7 +322,7 @@ function swayInWind() {
 		maximumScale: 1.25,
 		still: reducedMotion,
 	};
-	swayLayer(
+	addLayer(
 		'[data-scenery="ground"]',
 		".land-wind--ground",
 		"./assets/wind/near-ground-sway-v2.png",
@@ -326,7 +331,7 @@ function swayInWind() {
 			strength: 1,
 		},
 	);
-	swayLayer(
+	addLayer(
 		'[data-scenery="golgotha-ridge"]',
 		".land-wind--ridge",
 		"./assets/wind/golgotha-ridge-sway-v2.png",
@@ -335,7 +340,7 @@ function swayInWind() {
 			strength: 0.45,
 		},
 	);
-	swayLayer(
+	addLayer(
 		"#christ",
 		".christ-wind",
 		"./assets/christ/christ-motion-v2.png",
@@ -354,33 +359,33 @@ function swayInWind() {
 }
 
 let stillLayers = 0;
-// Each drawn layer's first frame on screen; the loading screen waits for
-// them (loadScene), so no layer swaps in while the scene is in view.
-const firstFrames = [];
-
 // layer: the element showing the layer's image until its drawn copy is up.
 // light(): the time of day's CSS filters for it. swayUrl: its motion map, or
 // null for a still layer. tiled: the image repeats across, placed by the
 // layer's background position and size (the clouds).
-function swayLayer(
+async function swayLayer(
 	layer,
 	canvasSelector,
 	swayUrl,
 	{ light, tiled, ...motion },
+	imageDownloaded,
 ) {
 	const land = document.querySelector(layer);
 	const canvas = document.querySelector(canvasSelector);
 	if (!land || !canvas || !land.getClientRects().length) return; // hidden at this quality
+	if (land instanceof HTMLImageElement && !land.currentSrc)
+		await land.decode().catch(() => {});
 	const style = getComputedStyle(land);
 	// The image: an <img>, the layer's background, or (the city) the
 	// --texture its ::before shows.
 	const source =
 		land.currentSrc ||
-		(style.backgroundImage + style.getPropertyValue("--texture")).match(
+		(style.getPropertyValue("--texture") || style.backgroundImage).match(
 			/url\("?([^")]+)"?\)/,
 		)?.[1];
 	if (!source) return;
 	const texture = new URL(source, document.baseURI).href;
+	await imageDownloaded(texture);
 
 	// The layer's CSS filters (its grade, then the time of day's light) as one
 	// colour matrix for the shader.
@@ -435,8 +440,6 @@ function swayLayer(
 		},
 		[offscreen],
 	);
-	let shown;
-	firstFrames.push(new Promise((resolve) => (shown = resolve)));
 	worker.onmessage = ({ data }) => {
 		// The CSS copy goes only once the drawn one has reached the screen (two
 		// frames on), or the layer blinks empty in between.
@@ -444,10 +447,8 @@ function swayLayer(
 			requestAnimationFrame(() =>
 				requestAnimationFrame(() => {
 					land.classList.add("is-swaying");
-					shown();
 				}),
 			);
-		else if (data.failed) shown(); // it keeps its CSS copy
 	};
 	// Only once the light or wind has moved enough to see (as in setStyle),
 	// and the still layers a few milliseconds apart, not all in one frame:
@@ -662,7 +663,7 @@ function landShadows() {
 	// Each ridge and its land, in the land layer's own (unscaled) units.
 	function measure() {
 		for (const pair of pairs) {
-			if (!pair.ridgeShape.complete || !pair.landShape.complete) return;
+			if (!pair.ridgeShape.naturalWidth || !pair.landShape.naturalWidth) continue;
 			pair.ridgeTops ??= topEdge(pair.ridgeShape);
 			pair.landTops ??= groundEdge(topEdge(pair.landShape));
 			const ridge = restingRect(pair.ridge);
@@ -783,19 +784,17 @@ function landShadows() {
 		]);
 	}
 
-	measure();
 	applyLight();
 	document.addEventListener("scenesettings", applyLight);
 	window.addEventListener("resize", () => {
 		measure();
 		drawAll();
 	});
-	for (const pair of pairs) {
-		for (const image of [pair.ridgeShape, pair.landShape]) {
-			image.addEventListener("load", () => {
-				measure();
-				drawAll();
-			});
-		}
-	}
+	const shapes = pairs.flatMap((pair) => [pair.ridgeShape, pair.landShape]);
+	const ready = Promise.all(shapes.map((image) => image.decode().catch(() => {})))
+		.then(() => {
+			measure();
+			drawAll();
+		});
+	if (pairs.some((pair) => pair.canvas.getClientRects().length)) return ready;
 }

@@ -34,11 +34,11 @@ function lowerQuality(options) {
 // Every image the visible scene uses, read from the computed styles so the
 // list never drifts from the CSS. Hidden layers (display: none) are skipped:
 // the browser never downloads their images either.
-function sceneImageUrls() {
-	const urls = new Set();
+function sceneImages() {
+	const images = new Map();
 	const addUrls = (value) => {
 		for (const [, url] of value.matchAll(/url\("?([^")]+)"?\)/g))
-			urls.add(url);
+			if (!images.has(url)) images.set(url, null);
 	};
 
 	for (const element of document.querySelectorAll("body *")) {
@@ -50,15 +50,14 @@ function sceneImageUrls() {
 			addUrls(style.backgroundImage);
 			addUrls(style.maskImage || style.webkitMaskImage || "");
 		}
-		if (element instanceof HTMLImageElement) urls.add(element.currentSrc);
+		if (element instanceof HTMLImageElement && element.src)
+			images.set(element.currentSrc || element.src, element);
 	}
-	return [...urls];
+	return images;
 }
 
 // Shows the loading screen until every scene image is downloaded and decoded,
-// so layers appear together instead of popping in one by one. Then
-// startScene sets up the drawn layers under it, and it waits for their first
-// frames too, so none swaps in once the scene is in view.
+// while workers prepare each layer as its own source becomes available.
 async function loadScene(startScene) {
 	const loading = document.getElementById("loading");
 	const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -104,34 +103,37 @@ async function loadScene(startScene) {
 		delete root.dataset.probing; // the scene layers appear and start loading
 	}
 
-	const urls = sceneImageUrls();
+	const sources = sceneImages();
+	const downloads = new Map();
 	let loaded = 0;
 	const images = Promise.all(
-		urls.map(async (url) => {
-			const image = new Image();
-			image.src = url;
-			// Downloaded (or failed: a missing image shouldn't block the scene)...
-			await new Promise((resolve) => {
-				image.onload = image.onerror = resolve;
+		Array.from(sources, async ([url, element]) => {
+			// For responsive artwork, wait for the actual <img> candidate.
+			const image = element || new Image();
+			const downloaded = new Promise((resolve) => {
+				if (element && image.complete) return resolve();
+				image.addEventListener("load", resolve, { once: true });
+				image.addEventListener("error", resolve, { once: true });
 			});
-			loaded += 1;
-			loadedShare = loaded / urls.length;
-			// ...then decoded, so it can draw at once. Browsers postpone decoding
-			// in background tabs, so don't wait on it for long.
-			await Promise.race([image.decode().catch(() => {}), wait(2000)]);
+			downloads.set(url, downloaded);
+			if (!element) image.src = url;
+			await downloaded;
+			loadedShare = ++loaded / sources.size;
+			await image.decode().catch(() => {});
 		}),
 	);
 
-	// Never hold the scene back forever on a very slow connection.
-	await Promise.race([images, wait(25000)]);
-	renderStats.loadSeconds = performance.now() / 1000;
-
-	// At most 8 seconds more: a layer that never draws keeps its still image.
-	startScene();
-	await Promise.race([Promise.all(firstFrames), wait(8000)]);
+	// Full-size textures used only by workers share bandwidth after the
+	// still artwork has loaded. Other workers can start as their images arrive.
+	const deadline = wait(25000);
+	const stillImagesReady = Promise.race([images, deadline]);
+	const shadows = startScene((url) => downloads.get(url) ?? stillImagesReady);
+	// Only visible artwork holds the reveal, bounded for stalled requests.
+	await Promise.race([Promise.all([images, shadows]), deadline]);
 
 	await wait(sceneSettings.minimumLoadingSeconds * 1000 - performance.now());
 	loading.style.setProperty("--progress", 1);
+	renderStats.loadSeconds = performance.now() / 1000;
 	loading.classList.add("is-done");
 	loading.addEventListener("transitionend", () => loading.remove(), {
 		once: true,

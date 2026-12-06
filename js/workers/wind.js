@@ -85,7 +85,7 @@ let conditions = {
 	grade: [1, 0, 0, 0, 1, 0, 0, 0, 1],
 	gradeOffset: [0, 0, 0],
 };
-let wind = null; // eases toward conditions.wind
+let wind = 0; // eases toward conditions.wind
 let strength = 1; // how far this layer bends in the same wind
 let maximumScale = 2; // canvas pixels per CSS pixel, at most
 let paused = false;
@@ -97,17 +97,19 @@ let shown = null;
 let lastGlide = 0;
 let path = null; // a jump in time's colours, while it lasts (see glide)
 let lastTime = performance.now();
+let texturesReady = false;
 let reportedFirstFrame = false;
 
 const nextFrame = self.requestAnimationFrame
 	? (frame) => self.requestAnimationFrame(frame)
 	: (frame) => setTimeout(() => frame(performance.now()), 16);
 
-async function loadTexture(url, unit) {
+async function readBitmap(url) {
 	const blob = await fetch(url).then((response) => response.blob());
-	const bitmap = await createImageBitmap(blob, {
-		premultiplyAlpha: "premultiply",
-	});
+	return createImageBitmap(blob, { premultiplyAlpha: "premultiply" });
+}
+
+function uploadTexture(bitmap, unit) {
 	const texture = gl.createTexture();
 	gl.activeTexture(gl.TEXTURE0 + unit);
 	gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -117,7 +119,7 @@ async function loadTexture(url, unit) {
 	}
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 	gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-	return bitmap;
+	bitmap.close();
 }
 
 function compile(type, source) {
@@ -163,6 +165,8 @@ async function setup({
 		antialias: false,
 	});
 	if (!gl) throw new Error("no WebGL");
+	// Start fetching and decoding while the WebGL program is being prepared.
+	const bitmaps = Promise.all([readBitmap(landImage), sway && readBitmap(sway)]);
 	const program = gl.createProgram();
 	gl.attachShader(program, compile(gl.VERTEX_SHADER, vertexShader));
 	gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragmentShader));
@@ -198,13 +202,14 @@ async function setup({
 	gl.uniform4fv(uniforms.flutterFrequency, flutterFrequency);
 	gl.uniform1f(uniforms.breathing, breathing);
 	gl.uniform1f(uniforms.breathCentre, breathCentre);
-	const [image] = await Promise.all([
-		loadTexture(landImage, 0),
-		sway ? loadTexture(sway, 1) : blankTexture(1),
-	]);
+	const [image, motionMap] = await bitmaps;
 	imageAspect = image.width / image.height;
+	uploadTexture(image, 0);
+	if (motionMap) uploadTexture(motionMap, 1);
+	else blankTexture(1);
 	gl.uniform1i(uniforms.land, 0);
 	gl.uniform1i(uniforms.sway, 1);
+	texturesReady = true;
 	if (still) requestDraw();
 	else nextFrame(frame);
 }
@@ -217,10 +222,8 @@ function frame(now) {
 	const elapsed = Math.min((now - lastTime) / 1000, 0.1);
 	lastTime = now;
 	const target = conditions.wind * strength;
-	wind =
-		wind === null
-			? target
-			: wind + (target - wind) * Math.min(1, elapsed * 1.5);
+	// Ease in from the still image, including when this layer starts late.
+	wind += (target - wind) * Math.min(1, elapsed * 1.5);
 	glide(now);
 	// The breathing fades out over a few seconds when the page says it has
 	// stopped (he has died), and back in if the time is turned back.
@@ -278,7 +281,7 @@ function glide(now) {
 // a second while the colour glides (during a jump in time, as many as the
 // page asks for).
 function requestDraw() {
-	if (!still || !gl || drawPending) return;
+	if (!still || !texturesReady || drawPending) return;
 	drawPending = true;
 	nextFrame(function step(now) {
 		const gap = path ? 1000 / path.fps - 2 : 31;

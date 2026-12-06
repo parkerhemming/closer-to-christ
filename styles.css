@@ -657,6 +657,7 @@ body {
 	--bottom: 9dvh;
 	--height: 28dvh;
 	--texture: url("./assets/far-mountains-v2.avif");
+	--preview-texture: url("./assets/mobile/far-mountains-v2.avif");
 	/* Distance shows as haze: paler, softer and greyer than the hills. */
 	--color-grade: brightness(33%) saturate(55%) contrast(78%) sepia(10%);
 }
@@ -673,6 +674,7 @@ body {
 	--bottom: -8dvh;
 	--height: 38dvh;
 	--texture: url("./assets/olives-v3.avif");
+	--preview-texture: url("./assets/mobile/olives-v3.avif");
 	--color-grade: brightness(35%) saturate(85%) contrast(90%) sepia(6%);
 }
 
@@ -686,6 +688,7 @@ body {
 	--bottom: -14.869dvh;
 	--height: 40.688dvh;
 	--texture: url("./assets/hills-v5.avif");
+	--preview-texture: url("./assets/mobile/hills-v5.avif");
 	--color-grade: brightness(30%) saturate(60%) contrast(84%) sepia(6%);
 }
 
@@ -714,6 +717,7 @@ body {
 	--bottom: -5.984dvh;
 	--height: 20.483dvh;
 	--texture: url("./assets/golgotha-ridge-v3.avif");
+	--preview-texture: url("./assets/mobile/golgotha-ridge-v3.avif");
 	--color-grade: brightness(32%) saturate(65%) contrast(95%) sepia(8%);
 }
 
@@ -771,6 +775,7 @@ body {
 	   GPU layers (the city, its shadow, its lights' box and its marker). */
 	--height: calc(var(--city-width) * 708 / 4096);
 	--texture: url("./assets/jerusalem-v7.avif");
+	--preview-texture: url("./assets/mobile/jerusalem-v7.avif");
 	--texture-size: 100% auto;
 	/* Warm like the hills behind it (it was greyed out before). */
 	--color-grade: brightness(47%) saturate(70%) contrast(95%) sepia(6%);
@@ -781,6 +786,7 @@ body {
 	--bottom: -6.028dvh;
 	--height: 15.19dvh;
 	--texture: url("./assets/near-ground-v3.avif");
+	--preview-texture: url("./assets/mobile/near-ground-v3.avif");
 	--color-grade: brightness(42%) saturate(72%) contrast(98%) sepia(8%);
 }
 
@@ -841,6 +847,15 @@ body {
 	rotate: 0.0001deg;
 }
 
+/* Keep the still artwork visible until the matching canvas has drawn.
+   The same class reveals its canvas and removes the original in one paint. */
+.scenery:not(.is-swaying) + .land-wind,
+.scenery:not(.is-swaying) > .land-wind--city,
+#christ:not(.is-swaying) + .christ-wind,
+.storm-cloud__texture:not(.is-swaying) > canvas {
+	opacity: 0;
+}
+
 /* The city's drawn copy lies under its lights. */
 .land-wind--city {
 	position: absolute;
@@ -848,6 +863,13 @@ body {
 	z-index: 0;
 	width: 100%;
 	height: 100%;
+}
+
+/* The smaller still image covers the layer until its full-size canvas
+   draws. Jerusalem keeps its texture on the pseudo-element below its lights. */
+:root[data-preview-land] .scenery:not(.is-swaying, [data-scenery="distant-jerusalem"]),
+:root[data-preview-land] .scenery[data-scenery="distant-jerusalem"]:not(.is-swaying)::before {
+	background-image: var(--preview-texture);
 }
 
 /* Once the drawn copy is up, the CSS one isn't needed. */
@@ -2795,27 +2817,27 @@ body {
 	}
 
 	.scenery[data-scenery="far-mountains"] {
-		--texture: url("./assets/mobile/far-mountains-v2.avif");
+		--texture: var(--preview-texture);
 	}
 
 	.scenery[data-scenery="distant-hills"] {
-		--texture: url("./assets/mobile/hills-v5.avif");
+		--texture: var(--preview-texture);
 	}
 
 	.scenery[data-scenery="olives"] {
-		--texture: url("./assets/mobile/olives-v3.avif");
+		--texture: var(--preview-texture);
 	}
 
 	.scenery[data-scenery="distant-jerusalem"] {
-		--texture: url("./assets/mobile/jerusalem-v7.avif");
+		--texture: var(--preview-texture);
 	}
 
 	.scenery[data-scenery="golgotha-ridge"] {
-		--texture: url("./assets/mobile/golgotha-ridge-v3.avif");
+		--texture: var(--preview-texture);
 	}
 
 	.scenery[data-scenery="ground"] {
-		--texture: url("./assets/mobile/near-ground-v3.avif");
+		--texture: var(--preview-texture);
 	}
 
 	.city-light--architecture {

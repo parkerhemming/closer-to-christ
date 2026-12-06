@@ -44,6 +44,11 @@
 				if (chosen) root.dataset.qualityChosen = "";
 				else if (quality !== "low") root.dataset.probing = "";
 
+				// Show the smaller stills first, even when an earlier visit has a
+				// service worker but its full-resolution images are not cached.
+				if ("transferControlToOffscreen" in HTMLCanvasElement.prototype)
+					root.dataset.previewLand = "";
+
 				const setAssets = () => {
 					root.dataset.assets = phone.matches ? "small" : "full";
 				};
@@ -55,6 +60,8 @@
 		<!-- Just the two letters of the "an" in the Hemming mark (settings panel). -->
 		<link
 			rel="stylesheet"
+			media="print"
+			onload="this.media='all'"
 			href="https://fonts.googleapis.com/css2?family=Allura&text=an&display=swap"
 		/>
 		<script async src="https://hemm.ing/public/js/visit-beacon.js"></script>
@@ -750,12 +757,12 @@
 			timelineClock();
 			// The scene's layers are set up under the loading screen; the
 			// rest once it's gone.
-			loadScene(() => {
+			loadScene((imageDownloaded) => {
 				createStars({ high: 300, medium: 150, low: 90 }[getQuality()]);
 				createStorm();
 				createCityLights();
-				landShadows();
-				swayInWind();
+				swayInWind(imageDownloaded);
+				return landShadows();
 			}).then(() => {
 				sceneTour(); // first, so the other start-up timers wait for it
 				createShootingStars();
