@@ -222,12 +222,12 @@ function timelineClock() {
 						if (captioned !== event) return;
 						holding = true;
 						setFolded(false);
-						foldLater(3.5);
+						foldLater(captionSeconds);
 					});
 					return;
 				}
 				holding = true;
-				foldLater(3.5);
+				foldLater(captionSeconds);
 			},
 			captioned && title.textContent ? 400 : 0,
 		);
@@ -273,6 +273,8 @@ function timelineClock() {
 	}
 	// Not while the pointer is over it or the list of events is open, and the
 	// first caption's seconds start once the loading screen goes.
+	// How long a new event's caption stays open before it folds.
+	const captionSeconds = 4.5;
 	function foldLater(seconds) {
 		clearTimeout(foldTimer);
 		if (sceneCovered()) {
@@ -483,7 +485,7 @@ function timelineClock() {
 		// The caption stays open while the list is.
 		if (!open) {
 			if (foldNow && !hovered) setFolded(true);
-			else foldLater(3.5);
+			else foldLater(captionSeconds);
 			return;
 		}
 		setFolded(false);
