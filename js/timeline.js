@@ -222,12 +222,12 @@ function timelineClock() {
 						if (captioned !== event) return;
 						holding = true;
 						setFolded(false);
-						foldLater(captionSeconds);
+						foldLater(readingSeconds(event));
 					});
 					return;
 				}
 				holding = true;
-				foldLater(captionSeconds);
+				foldLater(readingSeconds(event));
 			},
 			captioned && title.textContent ? 400 : 0,
 		);
@@ -273,8 +273,15 @@ function timelineClock() {
 	}
 	// Not while the pointer is over it or the list of events is open, and the
 	// first caption's seconds start once the loading screen goes.
-	// How long a new event's caption stays open before it folds.
-	const captionSeconds = 5;
+	// How long an event's caption stays open before it folds: long enough to
+	// read its title and text at an easy pace (about 270 words a minute, plus
+	// a moment to look up), from 4 to 10 seconds.
+	const readingSeconds = (event) =>
+		clamp(
+			1 + `${event.title} ${event.text}`.split(/\s+/).length / 4.5,
+			4,
+			10,
+		);
 	function foldLater(seconds) {
 		clearTimeout(foldTimer);
 		if (sceneCovered()) {
@@ -485,7 +492,7 @@ function timelineClock() {
 		// The caption stays open while the list is.
 		if (!open) {
 			if (foldNow && !hovered) setFolded(true);
-			else foldLater(captionSeconds);
+			else foldLater(readingSeconds(captionEvent ?? timeline[0]));
 			return;
 		}
 		setFolded(false);
