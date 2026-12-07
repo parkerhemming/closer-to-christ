@@ -274,7 +274,7 @@ function timelineClock() {
 	// Not while the pointer is over it or the list of events is open, and the
 	// first caption's seconds start once the loading screen goes.
 	// How long a new event's caption stays open before it folds.
-	const captionSeconds = 4.5;
+	const captionSeconds = 5;
 	function foldLater(seconds) {
 		clearTimeout(foldTimer);
 		if (sceneCovered()) {
